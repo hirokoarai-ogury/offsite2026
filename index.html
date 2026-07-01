@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>褒め合う会 - メンバー別ワードクラウド</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.1/firebase-app.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.1/firebase-firestore.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* ===== セットアップパネル ===== */
+        .setup-panel {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+        }
+
+        .setup-title {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: #2c3e50;
+        }
+
+        .setup-section {
+            margin-bottom: 25px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .setup-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #7f8c8d;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+
+        .config-group {
+            margin-bottom: 12px;
+        }
+
+        .config-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #7f8c8d;
+            margin-bottom: 4px;
+        }
+
+        .config-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 12px;
+            font-family: monospace;
+        }
+
+        .config-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .members-input-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .member-input {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .member-input label {
+            font-size: 11px;
+            color: #95a5a6;
+            margin-bottom: 3px;
+        }
+
+        .member-input input {
+            padding: 8px !important;
+            font-size: 12px !important;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+            flex: 1;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .setup-status {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            text-align: center;
+            display: none;
+        }
+
+        .setup-status.success {
+            background: #d4edda;
+            color: #155724;
+            display: block;
+        }
+
+        .setup-status.error {
+            background: #f8d7da;
+            color: #721c24;
+            display: block;
+        }
+
+        /* ===== メインコンテナ ===== */
+        .main-container {
+            display: none;
+        }
+
+        .main-container.active {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+
+        /* ===== 左: 参加者用入力パネル ===== */
+        .input-panel {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .input-panel-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: #2c3e50;
+        }
+
+        .input-panel-subtitle {
+            font-size: 12px;
+            color: #95a5a6;
+            margin-bottom: 16px;
+        }
+
+        .members-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .member-btn {
+            padding: 12px;
+            background: #f0f4ff;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            color: #2c3e50;
+            text-align: center;
+        }
+
+        .member-btn:hover {
+            border-color: #667eea;
+            background: #e8effe;
+        }
+
+        .member-btn.active {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .selected-member {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .selected-member-name {
+            font-size: 18px;
+            font-weight: 700;
+            color: #856404;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #2c3e50;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 80px;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 13px;
+            resize: vertical;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .btn-add {
+            width: 100%;
+            padding: 10px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-bottom: 12px;
+        }
+
+        .btn-add:hover:not(:disabled) {
+            background: #5568d3;
+        }
+
+        .btn-add:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .my-feedbacks {
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+
+        .my-feedbacks-title {
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 8px;
+        }
+
+        .feedback-item {
+            background: white;
+            padding: 6px 8px;
+            border-radius: 4px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .feedback-item button {
+            background: none;
+            border: none;
+            color: #e74c3c;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 0;
+        }
+
+        /* ===== 右: 司会者用ダッシュボード ===== */
+        .display-panel {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+        }
+
+        .display-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .display-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+
+        .display-nav {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-nav {
+            padding: 8px 12px;
+            background: #f0f4ff;
+            border: 1px solid #667eea;
+            border-radius: 4px;
+            color: #667eea;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .btn-nav:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-nav:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .current-member-display {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .current-member-name {
+            font-size: 32px;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .current-member-number {
+            font-size: 12px;
+            margin-top: 5px;
+            opacity: 0.9;
+        }
+
+        .stats-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            flex: 1;
+            background: #f0f4ff;
+            padding: 12px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 24px;
+            font-weight: 700;
+            color: #667eea;
+            line-height: 1;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: #7f8c8d;
+            margin-top: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .wordcloud {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 25px;
+            border-radius: 8px;
+            min-height: 250px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .wordcloud-word {
+            display: inline-block;
+            line-height: 1;
+            white-space: nowrap;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #95a5a6;
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+
+        /* ===== モード切替 ===== */
+        .mode-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 8px;
+            background: white;
+            padding: 8px;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .mode-btn {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #f0f4ff;
+            color: #667eea;
+        }
+
+        .mode-btn.active {
+            background: #667eea;
+            color: white;
+        }
+
+        @media (max-width: 1024px) {
+            .main-container.active {
+                grid-template-columns: 1fr;
+            }
+
+            .input-panel {
+                max-height: none;
+            }
+        }
+
+        .setup-hint {
+            background: #f0f4ff;
+            border-left: 3px solid #667eea;
+            padding: 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #4a5568;
+            margin-top: 12px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <!-- モード切替ボタン -->
+    <div class="mode-toggle">
+        <button class="mode-btn active" onclick="switchMode('input')">👥 参加者用</button>
+        <button class="mode-btn" onclick="switchMode('display')">📊 司会者用</button>
+    </div>
+
+    <div class="container">
+        <!-- セットアップパネル -->
+        <div class="setup-panel" id="setupPanel">
+            <div class="setup-title">🔧 褒め合う会セットアップ</div>
+
+            <div class="setup-section">
+                <div class="section-title">Firebase設定</div>
+                <div class="config-group">
+                    <label>Firebase Project ID</label>
+                    <input type="text" id="projectId" placeholder="your-project-id">
+                </div>
+                <div class="config-group">
+                    <label>Web API Key</label>
+                    <input type="text" id="apiKey" placeholder="AIza...">
+                </div>
+                <div class="config-group">
+                    <label>Auth Domain</label>
+                    <input type="text" id="authDomain" placeholder="your-project-id.firebaseapp.com">
+                </div>
+                <div class="config-group">
+                    <label>セッションID</label>
+                    <input type="text" id="sessionId" placeholder="ogury-session" value="ogury-session">
+                </div>
+            </div>
+
+            <div class="setup-section">
+                <div class="section-title">メンバー設定（17名を入力）</div>
+                <div class="members-input-group" id="membersGrid"></div>
+            </div>
+
+            <div class="button-group">
+                <button class="btn btn-primary" onclick="initializeSetup()">セットアップ完了</button>
+            </div>
+            <div class="setup-status" id="setupStatus"></div>
+
+            <div class="setup-hint">
+                <strong>📋 Firebaseセットアップ方法：</strong><br>
+                1. firebase.google.com でプロジェクト作成<br>
+                2. Firestore Database を有効化（アジア東京）<br>
+                3. Authentication → Anonymous を有効化<br>
+                4. プロジェクト設定 → ウェブアプリ設定からコピー<br>
+                5. メンバー17名の名前を入力 → セットアップ完了
+            </div>
+        </div>
+
+        <!-- メインコンテナ -->
+        <div class="main-container" id="mainContainer">
+            <!-- 左：参加者用入力パネル -->
+            <div id="inputMode">
+                <div class="input-panel">
+                    <div class="input-panel-title">✍️ 褒め言葉を入力</div>
+                    <div class="input-panel-subtitle">誰に対するフィードバックを選んでください</div>
+
+                    <div class="members-grid" id="membersButtons"></div>
+
+                    <div id="selectedMemberSection" style="display: none;">
+                        <div class="selected-member">
+                            <div style="font-size: 12px; color: #856404;">現在選択中</div>
+                            <div class="selected-member-name" id="selectedMemberName">-</div>
+                        </div>
+
+                        <div class="form-group">
+                            <label><span id="selectedMemberNameLabel">メンバー</span>さんへのフィードバック</label>
+                            <textarea id="feedbackInput" placeholder="例：提案力が素晴らしい&#10;いつも親切にサポートしてくれる"></textarea>
+                        </div>
+
+                        <button class="btn-add" id="addBtn" onclick="addFeedback()">フィードバックを追加</button>
+
+                        <div class="my-feedbacks">
+                            <div class="my-feedbacks-title">入力したフィードバック</div>
+                            <div id="myFeedbacksList"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右：司会者用表示パネル -->
+            <div id="displayMode">
+                <div class="display-panel">
+                    <div class="display-header">
+                        <div class="display-title">☁️ ワードクラウド</div>
+                        <div class="display-nav">
+                            <button class="btn-nav" id="btnPrev" onclick="previousMember()" disabled>← 前</button>
+                            <button class="btn-nav" id="btnNext" onclick="nextMember()">次 →</button>
+                        </div>
+                    </div>
+
+                    <div class="current-member-display">
+                        <div class="current-member-name" id="displayMemberName">-</div>
+                        <div class="current-member-number" id="displayMemberNumber">-</div>
+                    </div>
+
+                    <div class="stats-row">
+                        <div class="stat-card">
+                            <div class="stat-number" id="displayFeedbackCount">0</div>
+                            <div class="stat-label">フィードバック数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" id="displayTotalCount">0</div>
+                            <div class="stat-label">全体合計</div>
+                        </div>
+                    </div>
+
+                    <div id="wordcloudContainer">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">⏳</div>
+                            <p>フィードバックを待機中...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let firebaseConfig = null;
+        let db = null;
+        let auth = null;
+        let sessionId = 'default-session';
+        let members = [];
+        let currentMemberIndex = 0;
+        let myFeedbacksByMember = {}; // { memberId: [feedback1, feedback2, ...] }
+        let allFeedbacksByMember = {}; // { memberId: [feedback1, feedback2, ...] }
+
+        let currentMode = 'input';
+
+        // ===== 初期化 =====
+        function generateMemberInputs() {
+            const grid = document.getElementById('membersGrid');
+            grid.innerHTML = '';
+            for (let i = 0; i < 17; i++) {
+                const div = document.createElement('div');
+                div.className = 'member-input';
+                div.innerHTML = `
+                    <label>メンバー ${i + 1}</label>
+                    <input type="text" id="member${i}" placeholder="例：田中太郎">
+                `;
+                grid.appendChild(div);
+            }
+        }
+
+        function switchMode(mode) {
+            currentMode = mode;
+            document.getElementById('inputMode').style.display = mode === 'input' ? 'block' : 'none';
+            document.getElementById('displayMode').style.display = mode === 'display' ? 'block' : 'none';
+            
+            document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            if (mode === 'display' && db) {
+                updateDisplayPanel();
+            }
+        }
+
+        async function initializeSetup() {
+            const projectId = document.getElementById('projectId').value.trim();
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const authDomain = document.getElementById('authDomain').value.trim();
+            sessionId = document.getElementById('sessionId').value.trim() || 'default-session';
+
+            // メンバーを取得
+            members = [];
+            for (let i = 0; i < 17; i++) {
+                const name = document.getElementById(`member${i}`).value.trim();
+                if (name) {
+                    members.push({ id: `member${i}`, name: name });
+                }
+            }
+
+            if (!projectId || !apiKey || !authDomain || members.length === 0) {
+                showSetupStatus('必須項目を入力してください', 'error');
+                return;
+            }
+
+            if (members.length < 17) {
+                showSetupStatus(`${17 - members.length}名未入力のままですが進めますか？`, 'warning');
+            }
+
+            firebaseConfig = {
+                apiKey: apiKey,
+                authDomain: authDomain,
+                projectId: projectId,
+                storageBucket: `${projectId}.appspot.com`,
+                messagingSenderId: "0",
+                appId: "1:0:web:0"
+            };
+
+            try {
+                const app = firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore(app);
+                auth = firebase.auth(app);
+
+                await auth.signInAnonymously();
+
+                setupFirestoreListeners();
+                initializeUI();
+
+                document.getElementById('setupPanel').style.display = 'none';
+                document.getElementById('mainContainer').classList.add('active');
+                showSetupStatus('✓ セットアップ完了！', 'success');
+
+                setTimeout(() => {
+                    document.getElementById('setupStatus').style.display = 'none';
+                }, 2000);
+
+            } catch (error) {
+                showSetupStatus(`エラー: ${error.message}`, 'error');
+            }
+        }
+
+        function showSetupStatus(message, type) {
+            const status = document.getElementById('setupStatus');
+            status.textContent = message;
+            status.className = `setup-status ${type}`;
+        }
+
+        function setupFirestoreListeners() {
+            const collection = db.collection('sessions').doc(sessionId).collection('feedbacks');
+            
+            collection.onSnapshot((snapshot) => {
+                allFeedbacksByMember = {};
+                members.forEach(m => {
+                    allFeedbacksByMember[m.id] = [];
+                });
+
+                snapshot.forEach((doc) => {
+                    const data = doc.data();
+                    if (allFeedbacksByMember[data.memberId]) {
+                        allFeedbacksByMember[data.memberId].push(data.text);
+                    }
+                });
+
+                if (currentMode === 'display') {
+                    updateDisplayPanel();
+                }
+            });
+        }
+
+        function initializeUI() {
+            // 参加者用ボタン生成
+            const buttonsContainer = document.getElementById('membersButtons');
+            buttonsContainer.innerHTML = '';
+            members.forEach((member, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'member-btn';
+                btn.textContent = member.name;
+                btn.onclick = () => selectMember(idx);
+                buttonsContainer.appendChild(btn);
+            });
+
+            // 司会者用メンバー情報
+            selectMember(0);
+        }
+
+        function selectMember(index) {
+            currentMemberIndex = index;
+            const member = members[index];
+
+            // 参加者用UI更新
+            document.querySelectorAll('.member-btn').forEach((btn, idx) => {
+                btn.classList.toggle('active', idx === index);
+            });
+
+            document.getElementById('selectedMemberSection').style.display = 'block';
+            document.getElementById('selectedMemberName').textContent = member.name;
+            document.getElementById('selectedMemberNameLabel').textContent = member.name;
+            document.getElementById('feedbackInput').value = '';
+
+            updateMyFeedbacksList();
+
+            // 司会者用UI更新
+            updateDisplayPanel();
+        }
+
+        async function addFeedback() {
+            const text = document.getElementById('feedbackInput').value.trim();
+            if (!text) {
+                alert('フィードバックを入力してください');
+                return;
+            }
+
+            try {
+                const member = members[currentMemberIndex];
+                const collection = db.collection('sessions').doc(sessionId).collection('feedbacks');
+                
+                await collection.add({
+                    memberId: member.id,
+                    memberName: member.name,
+                    text: text,
+                    timestamp: new Date()
+                });
+
+                if (!myFeedbacksByMember[member.id]) {
+                    myFeedbacksByMember[member.id] = [];
+                }
+                myFeedbacksByMember[member.id].push(text);
+
+                updateMyFeedbacksList();
+                document.getElementById('feedbackInput').value = '';
+
+            } catch (error) {
+                alert(`追加失敗: ${error.message}`);
+            }
+        }
+
+        function updateMyFeedbacksList() {
+            const member = members[currentMemberIndex];
+            const feedbacks = myFeedbacksByMember[member.id] || [];
+            const list = document.getElementById('myFeedbacksList');
+
+            if (feedbacks.length === 0) {
+                list.innerHTML = '<div style="color: #95a5a6; font-size: 12px;">未入力</div>';
+                return;
+            }
+
+            list.innerHTML = feedbacks.map((fb, idx) => `
+                <div class="feedback-item">
+                    <span>${fb.substring(0, 35)}${fb.length > 35 ? '…' : ''}</span>
+                </div>
+            `).join('');
+        }
+
+        function previousMember() {
+            if (currentMemberIndex > 0) {
+                selectMember(currentMemberIndex - 1);
+            }
+        }
+
+        function nextMember() {
+            if (currentMemberIndex < members.length - 1) {
+                selectMember(currentMemberIndex + 1);
+            }
+        }
+
+        function updateDisplayPanel() {
+            const member = members[currentMemberIndex];
+            const feedbacks = allFeedbacksByMember[member.id] || [];
+            const totalFeedbacks = Object.values(allFeedbacksByMember).flat().length;
+
+            document.getElementById('displayMemberName').textContent = member.name;
+            document.getElementById('displayMemberNumber').textContent = `${currentMemberIndex + 1} / ${members.length}`;
+            document.getElementById('displayFeedbackCount').textContent = feedbacks.length;
+            document.getElementById('displayTotalCount').textContent = totalFeedbacks;
+
+            document.getElementById('btnPrev').disabled = currentMemberIndex === 0;
+            document.getElementById('btnNext').disabled = currentMemberIndex === members.length - 1;
+
+            generateWordcloud(feedbacks);
+        }
+
+        function generateWordcloud(feedbacks) {
+            if (feedbacks.length === 0) {
+                document.getElementById('wordcloudContainer').innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">⏳</div>
+                        <p>このメンバーへのフィードバックを待機中...</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const allText = feedbacks.join(' ').toLowerCase();
+            const words = [];
+
+            // 日本語単語分割
+            let i = 0;
+            while (i < allText.length) {
+                if (/[ぁ-ん]/.test(allText[i])) {
+                    let word = '';
+                    while (i < allText.length && /[ぁ-ん]/.test(allText[i])) {
+                        word += allText[i];
+                        i++;
+                    }
+                    if (word.length >= 2) words.push(word);
+                } else if (/[ァ-ヴー]/.test(allText[i])) {
+                    let word = '';
+                    while (i < allText.length && /[ァ-ヴー]/.test(allText[i])) {
+                        word += allText[i];
+                        i++;
+                    }
+                    if (word.length >= 2) words.push(word);
+                } else if (/[一-龥々〆〤]/.test(allText[i])) {
+                    words.push(allText[i]);
+                    i++;
+                } else if (/[a-z0-9]/.test(allText[i])) {
+                    let word = '';
+                    while (i < allText.length && /[a-z0-9]/.test(allText[i])) {
+                        word += allText[i];
+                        i++;
+                    }
+                    if (word.length >= 2) words.push(word);
+                } else {
+                    i++;
+                }
+            }
+
+            const wordCount = {};
+            words.forEach(word => {
+                wordCount[word] = (wordCount[word] || 0) + 1;
+            });
+
+            const sortedWords = Object.entries(wordCount)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 40);
+
+            renderWordcloud(sortedWords);
+        }
+
+        function renderWordcloud(wordData) {
+            const maxFreq = Math.max(...wordData.map(w => w[1]));
+            const minFreq = Math.min(...wordData.map(w => w[1]));
+
+            const colors = [
+                '#667eea', '#764ba2', '#f093fb', '#4facfe',
+                '#00f2fe', '#43e97b', '#fa709a', '#fee140',
+                '#30cfd0', '#330867'
+            ];
+
+            const html = `
+                <div class="wordcloud">
+                    ${wordData.map((item, idx) => {
+                        const [word, freq] = item;
+                        const size = 14 + ((freq - minFreq) / (maxFreq - minFreq)) * 40;
+                        const color = colors[idx % colors.length];
+                        const weight = freq > maxFreq * 0.7 ? 600 : 500;
+
+                        return `
+                            <div class="wordcloud-word" style="
+                                font-size: ${size}px;
+                                font-weight: ${weight};
+                                color: ${color};
+                                opacity: ${0.8 + (freq / maxFreq) * 0.2};
+                            ">
+                                ${word}
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+
+            document.getElementById('wordcloudContainer').innerHTML = html;
+        }
+
+        // 初期化
+        generateMemberInputs();
+
+        document.getElementById('feedbackInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.ctrlKey) {
+                addFeedback();
+            }
+        });
+    </script>
+</body>
+</html>
